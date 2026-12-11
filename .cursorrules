@@ -1,0 +1,25 @@
+# Next.js Architecture Template — Engineering Rules
+
+You are working on a **Server-First Next.js App Router Architecture Template** built with React 19, TypeScript strict mode, Tailwind CSS v4, and Zod.
+
+## Core Principles
+
+- **Server-First by Default:** `src/app/**` pages and layouts are React Server Components. Push `'use client'` strictly to interactive leaf components.
+- **Minimal Serialization:** Pass only the exact primitive/subset props a client leaf needs. Never serialize full server objects across the RSC boundary.
+- **Authenticated Actions:** Treat every `'use server'` action as a public HTTP endpoint — validate with Zod, enforce `requireRole()`, apply `rateLimiter.check()`, emit `recordAuditEvent()`, and return `ActionResult<T>`.
+- **Zero Client Auth Storage:** Never read or write auth state in `localStorage` or `document.cookie`. Sessions live in HMAC-SHA256 signed `HttpOnly` cookies (`app_session`).
+- **Ports & Adapters:** Keep `src/core/` independent of `src/features/` and `src/app/`. Depend on `AuthAdapter`, `RateLimiter`, and `AuditSink` contracts rather than vendor SDKs inside UI components.
+
+## Directory Boundaries
+
+```text
+app/*  -->  features/*  -->  core/*  -->  components/ui/*
+```
+
+- `src/features/<feature>/`: `schema.ts`, `actions.ts`, `components/`, `__tests__/`.
+- `src/core/`: `lib/` (`session.ts`, `server-auth.ts`, `auth-context.tsx`, `adapters/`), `saas/`, `api/`, `browser/`, `intelligence/`, `types/`, `utils/`.
+- `docs/`: `architecture.md`, `security-model.md`, `adr/`.
+
+## Verification Before Completion
+
+Run `npm run typecheck`, `npm run lint`, `npm test`, and `npm run build` after changes.
