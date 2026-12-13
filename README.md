@@ -28,7 +28,7 @@ Measured on local production builds (`next start`, fresh unauthenticated context
 | **Landing `/` TTFB** | `19 ms` | **`10 ms`** | **-47%** |
 | **Landing `/` CLS** | `0.01` | **`0.00`** | Zero layout shift |
 | **Initial JS on `/`** | `731,100 B` (`366,382 B` eager Firebase) | **`524,224 B`** (`0 B` Firebase SDK) | **-206,876 B (-28.3%)** |
-| **`/login` JS Behavior** | `679,797 B` (eager Firebase init) | **`535,097 B`** (lazy import on click) | Zero eager Auth/Firestore SDK |
+| **`/login` JS Behavior** | `679,797 B` (eager Firebase init) | **`535,097 B` initial** (auth preloaded post-mount) | Zero Firebase SDK on `/` & protected routes |
 | **Unauth `/dashboard`** | `200 OK` + spinner + `738,220 B` JS before redirect | **`307` server proxy redirect** to `/login` | **0 dashboard/Firebase JS shipped** |
 | **Lighthouse (`/`)** | `98` A11y / `100` BP / `100` SEO | **`100` A11y / `100` BP / `100` SEO** | All core audits green |
 

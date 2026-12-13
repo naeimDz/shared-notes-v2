@@ -1,19 +1,20 @@
 'use client';
 
 import type { FirebaseApp } from 'firebase/app';
-import type { Auth } from 'firebase/auth';
+import type { Auth, browserPopupRedirectResolver, GoogleAuthProvider, signInWithPopup, signOut } from 'firebase/auth';
 
-let cachedAuth: Auth | null = null;
+interface GoogleAuthBundle {
+  auth: Auth;
+  browserPopupRedirectResolver: typeof browserPopupRedirectResolver;
+  GoogleAuthProvider: typeof GoogleAuthProvider;
+  signInWithPopup: typeof signInWithPopup;
+  signOut: typeof signOut;
+}
 
-/**
- * Tree-shaken, zero-persistence Firebase Auth helper loaded dynamically only on Google OAuth click.
- * Uses `inMemoryPersistence` + immediate `signOut` so 0 tokens remain in browser IndexedDB/localStorage,
- * and avoids bundling ~90KB of unused IndexedDB/iframe redirect managers from `getAuth()`.
- */
-export async function signInWithGooglePopup(): Promise<{
-  idToken: string;
-  refreshToken: string;
-}> {
+let bundlePromise: Promise<GoogleAuthBundle> | null = null;
+let resolvedBundle: GoogleAuthBundle | null = null;
+
+function readFirebaseWebConfig() {
   const config = {
     apiKey: process.env.NEXT_PUBLIC_API_KEY,
     authDomain: process.env.NEXT_PUBLIC_AUTH_DOMAIN,
@@ -27,42 +28,89 @@ export async function signInWithGooglePopup(): Promise<{
     throw new Error('Firebase web configuration is missing in .env.local');
   }
 
-  const [
-    { getApps, initializeApp },
-    {
-      browserPopupRedirectResolver,
-      GoogleAuthProvider,
-      initializeAuth,
-      inMemoryPersistence,
-      signInWithPopup,
-      signOut,
-    },
-  ] = await Promise.all([import('firebase/app'), import('firebase/auth')]);
+  return config;
+}
 
-  const apps = getApps();
-  const app: FirebaseApp = apps.length > 0 ? apps[0] : initializeApp(config);
+/**
+ * Warms the lazy-loaded Firebase Auth client on `/login` so that when the user clicks
+ * "Continue with Google", `signInWithPopup()` executes synchronously inside the click
+ * gesture — avoiding browser `auth/popup-blocked` caused by awaiting network chunks first.
+ * Zero Firebase bytes are still loaded on `/`, `/dashboard`, or `/user/[uid]`.
+ */
+export function preloadGoogleAuth(): Promise<GoogleAuthBundle> {
+  if (resolvedBundle) return Promise.resolve(resolvedBundle);
+  if (bundlePromise) return bundlePromise;
 
-  if (!cachedAuth) {
-    cachedAuth = initializeAuth(app, {
-      persistence: inMemoryPersistence,
-    });
-  }
+  bundlePromise = (async () => {
+    const config = readFirebaseWebConfig();
+    const [
+      { getApps, initializeApp },
+      {
+        browserPopupRedirectResolver: resolver,
+        GoogleAuthProvider: Provider,
+        initializeAuth,
+        inMemoryPersistence,
+        signInWithPopup: openPopup,
+        signOut: fbSignOut,
+      },
+    ] = await Promise.all([import('firebase/app'), import('firebase/auth')]);
 
-  const provider = new GoogleAuthProvider();
+    const apps = getApps();
+    const app: FirebaseApp = apps.length > 0 ? apps[0] : initializeApp(config);
+    const auth = initializeAuth(app, { persistence: inMemoryPersistence });
+
+    const bundle: GoogleAuthBundle = {
+      auth,
+      browserPopupRedirectResolver: resolver,
+      GoogleAuthProvider: Provider,
+      signInWithPopup: openPopup,
+      signOut: fbSignOut,
+    };
+    resolvedBundle = bundle;
+    return bundle;
+  })().catch((err) => {
+    bundlePromise = null;
+    throw err;
+  });
+
+  return bundlePromise;
+}
+
+function runPopupSync(bundle: GoogleAuthBundle) {
+  const provider = new bundle.GoogleAuthProvider();
   provider.addScope('profile');
   provider.addScope('email');
 
-  const credential = await signInWithPopup(
-    cachedAuth,
-    provider,
-    browserPopupRedirectResolver,
-  );
+  return bundle.signInWithPopup(bundle.auth, provider, bundle.browserPopupRedirectResolver);
+}
+
+/**
+ * Triggers Google OAuth popup synchronously when pre-warmed, extracts tokens, and wipes
+ * in-memory client auth state immediately so HttpOnly server cookies remain the single source of truth.
+ */
+export async function signInWithGooglePopup(): Promise<{
+  idToken: string;
+  refreshToken: string;
+}> {
+  // Fast synchronous path: zero `await` before `window.open()` inside `signInWithPopup`.
+  const bundle = resolvedBundle ?? (await preloadGoogleAuth());
+
+  let credential;
+  try {
+    credential = await runPopupSync(bundle);
+  } catch (error) {
+    const code = (error as { code?: string } | null)?.code;
+    if (code === 'auth/popup-blocked') {
+      throw new Error(
+        'Browser blocked the Google sign-in popup. Please allow popups for this site or click "Continue with Google" again.',
+      );
+    }
+    throw error;
+  }
 
   const idToken = await credential.user.getIdToken();
   const refreshToken = credential.user.refreshToken;
 
-  // Wipe client memory immediately; HttpOnly server cookies own the session lifecycle.
-  await signOut(cachedAuth);
-
+  await bundle.signOut(bundle.auth);
   return { idToken, refreshToken };
 }

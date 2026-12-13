@@ -1,12 +1,12 @@
 'use client';
 
-import React, { useActionState, useState } from 'react';
+import React, { useActionState, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { signInWithGooglePopup } from '@/core/lib/firebase-client';
+import { preloadGoogleAuth, signInWithGooglePopup } from '@/core/lib/firebase-client';
 import {
   authenticateFormAction,
   signInWithTokenAction,
@@ -18,13 +18,21 @@ export function AuthScreen({ nextPath }: { nextPath?: string }) {
   const [googlePending, setGooglePending] = useState(false);
   const [state, formAction, isPending] = useActionState(authenticateFormAction, null);
 
+  useEffect(() => {
+    void preloadGoogleAuth().catch(() => {
+      // Errors surface when the user actively initiates Google Sign-In.
+    });
+  }, []);
+
   const fieldErrors = state && !state.ok ? state.error.fieldErrors : undefined;
   const formError = state && !state.ok && !fieldErrors ? state.error.message : undefined;
 
   const handleGoogleSignIn = async () => {
+    // Launch popup before toggling React state so transient user activation stays intact.
+    const popupPromise = signInWithGooglePopup();
     setGooglePending(true);
     try {
-      const { idToken, refreshToken } = await signInWithGooglePopup();
+      const { idToken, refreshToken } = await popupPromise;
       const result = await signInWithTokenAction(idToken, refreshToken);
       if (!result.ok) {
         toast.error(result.error.message);
@@ -60,6 +68,7 @@ export function AuthScreen({ nextPath }: { nextPath?: string }) {
             variant="outline"
             className="w-full"
             disabled={googlePending || isPending}
+            onPointerEnter={() => void preloadGoogleAuth().catch(() => {})}
             onClick={handleGoogleSignIn}
           >
             {googlePending ? 'Connecting to Google...' : 'Continue with Google'}
