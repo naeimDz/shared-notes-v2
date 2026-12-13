@@ -1,7 +1,19 @@
 'use client';
 
 import type { FirebaseApp } from 'firebase/app';
-import type { Auth, browserPopupRedirectResolver, GoogleAuthProvider, signInWithPopup, signOut } from 'firebase/auth';
+import type {
+  Auth,
+  browserPopupRedirectResolver,
+  GoogleAuthProvider,
+  signInWithPopup,
+  signOut,
+} from 'firebase/auth';
+
+interface InternalPopupAuth extends Auth {
+  _popupRedirectResolver?: {
+    _initialize?: (auth: Auth) => Promise<unknown>;
+  };
+}
 
 interface GoogleAuthBundle {
   auth: Auth;
@@ -32,10 +44,12 @@ function readFirebaseWebConfig() {
 }
 
 /**
- * Warms the lazy-loaded Firebase Auth client on `/login` so that when the user clicks
- * "Continue with Google", `signInWithPopup()` executes synchronously inside the click
- * gesture — avoiding browser `auth/popup-blocked` caused by awaiting network chunks first.
- * Zero Firebase bytes are still loaded on `/`, `/dashboard`, or `/user/[uid]`.
+ * Warms the lazy-loaded Firebase Auth client AND its cross-origin OAuth iframe on `/login`.
+ *
+ * Desktop Chrome triggers lazy `gapi` + `__/auth/iframe` initialization only on first
+ * `signInWithPopup()` click because Firebase's `_shouldInitProactively` is false on desktop;
+ * awaiting those external scripts inside the click expires transient user activation and
+ * causes `auth/popup-blocked`. Pre-initializing here lets `window.open()` fire immediately.
  */
 export function preloadGoogleAuth(): Promise<GoogleAuthBundle> {
   if (resolvedBundle) return Promise.resolve(resolvedBundle);
@@ -57,7 +71,13 @@ export function preloadGoogleAuth(): Promise<GoogleAuthBundle> {
 
     const apps = getApps();
     const app: FirebaseApp = apps.length > 0 ? apps[0] : initializeApp(config);
-    const auth = initializeAuth(app, { persistence: inMemoryPersistence });
+    const auth = initializeAuth(app, {
+      persistence: inMemoryPersistence,
+      popupRedirectResolver: resolver,
+    }) as InternalPopupAuth;
+
+    // Warm the popup resolver iframe (gapi + __/auth/iframe) before the user clicks.
+    await auth._popupRedirectResolver?._initialize?.(auth).catch(() => undefined);
 
     const bundle: GoogleAuthBundle = {
       auth,
@@ -81,7 +101,7 @@ function runPopupSync(bundle: GoogleAuthBundle) {
   provider.addScope('profile');
   provider.addScope('email');
 
-  return bundle.signInWithPopup(bundle.auth, provider, bundle.browserPopupRedirectResolver);
+  return bundle.signInWithPopup(bundle.auth, provider);
 }
 
 /**
@@ -92,7 +112,6 @@ export async function signInWithGooglePopup(): Promise<{
   idToken: string;
   refreshToken: string;
 }> {
-  // Fast synchronous path: zero `await` before `window.open()` inside `signInWithPopup`.
   const bundle = resolvedBundle ?? (await preloadGoogleAuth());
 
   let credential;
@@ -102,7 +121,7 @@ export async function signInWithGooglePopup(): Promise<{
     const code = (error as { code?: string } | null)?.code;
     if (code === 'auth/popup-blocked') {
       throw new Error(
-        'Browser blocked the Google sign-in popup. Please allow popups for this site or click "Continue with Google" again.',
+        'Browser blocked the Google sign-in popup. Please allow popups for this site or use Email/Password below.',
       );
     }
     throw error;
