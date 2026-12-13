@@ -41,7 +41,7 @@ export function AuthScreen({ nextPath }: { nextPath?: string }) {
   };
 
   return (
-    <div className="min-h-screen bg-background flex items-center justify-center p-6">
+    <main className="min-h-screen bg-background flex items-center justify-center p-6">
       <div className="w-full max-w-sm space-y-6">
         <div className="space-y-1.5">
           <h1 className="text-2xl font-semibold tracking-tight text-foreground">
@@ -139,6 +139,6 @@ export function AuthScreen({ nextPath }: { nextPath?: string }) {
           <span>Firebase + HttpOnly HMAC</span>
         </div>
       </div>
-    </div>
+    </main>
   );
 }
