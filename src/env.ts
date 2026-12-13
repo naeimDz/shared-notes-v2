@@ -5,6 +5,14 @@ const DEV_FALLBACK_AUTH_SECRET = 'dev-only-insecure-secret-replace-in-production
 const serverEnvSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   AUTH_SECRET: z.string().min(32).optional(),
+  AUTH_PROVIDER: z.enum(['mock', 'firebase']).default('mock'),
+});
+
+const firebaseEnvSchema = z.object({
+  FIREBASE_API_KEY: z.string().min(1, 'FIREBASE_API_KEY is required when AUTH_PROVIDER=firebase'),
+  FIREBASE_PROJECT_ID: z
+    .string()
+    .min(1, 'FIREBASE_PROJECT_ID is required when AUTH_PROVIDER=firebase'),
 });
 
 const clientEnvSchema = z.object({
@@ -14,17 +22,22 @@ const clientEnvSchema = z.object({
 
 let hasWarnedFallback = false;
 
-export function getAuthSecret(): string {
+function readServerEnv() {
   const parsed = serverEnvSchema.safeParse({
     NODE_ENV: process.env.NODE_ENV,
-    AUTH_SECRET: process.env.AUTH_SECRET,
+    AUTH_SECRET: process.env.AUTH_SECRET || undefined,
+    AUTH_PROVIDER: process.env.AUTH_PROVIDER || undefined,
   });
 
   if (!parsed.success) {
     throw new Error(`Invalid server environment configuration: ${parsed.error.message}`);
   }
 
-  const { NODE_ENV, AUTH_SECRET } = parsed.data;
+  return parsed.data;
+}
+
+export function getAuthSecret(): string {
+  const { NODE_ENV, AUTH_SECRET } = readServerEnv();
 
   if (AUTH_SECRET) {
     return AUTH_SECRET;
@@ -40,6 +53,39 @@ export function getAuthSecret(): string {
   }
 
   return DEV_FALLBACK_AUTH_SECRET;
+}
+
+export type AuthProviderName = z.infer<typeof serverEnvSchema>['AUTH_PROVIDER'];
+
+export function getAuthProviderName(): AuthProviderName {
+  return readServerEnv().AUTH_PROVIDER;
+}
+
+export interface FirebaseServerConfig {
+  apiKey: string;
+  projectId: string;
+}
+
+/**
+ * Firebase is reached exclusively over REST from the server, so these values are
+ * server-only: nothing Firebase-related is shipped to the browser by the template.
+ * Fails fast with a precise message instead of a confusing 400 from Google later.
+ */
+export function getFirebaseConfig(): FirebaseServerConfig {
+  const parsed = firebaseEnvSchema.safeParse({
+    FIREBASE_API_KEY: process.env.FIREBASE_API_KEY,
+    FIREBASE_PROJECT_ID: process.env.FIREBASE_PROJECT_ID,
+  });
+
+  if (!parsed.success) {
+    const detail = parsed.error.issues.map((issue) => issue.message).join('; ');
+    throw new Error(`Invalid Firebase configuration: ${detail}`);
+  }
+
+  return {
+    apiKey: parsed.data.FIREBASE_API_KEY,
+    projectId: parsed.data.FIREBASE_PROJECT_ID,
+  };
 }
 
 export function getPublicEnv() {

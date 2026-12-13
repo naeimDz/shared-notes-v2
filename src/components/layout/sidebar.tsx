@@ -4,10 +4,11 @@ import React, { useTransition } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
-  Home,
+  BookOpen,
   LayoutDashboard,
   LogOut,
   Menu,
+  Search,
   Settings,
   ShieldCheck,
   User as UserIcon,
@@ -19,33 +20,43 @@ import type { User, UserRole } from '@/core/types/auth';
 import { signOutAction } from '@/features/auth/actions';
 import { cn } from '@/lib/utils';
 
-const NAV_ITEMS: ReadonlyArray<{
-  name: string;
-  href: string;
-  icon: React.ComponentType<{ className?: string }>;
-  roles: readonly UserRole[];
-}> = [
-  { name: 'Overview', href: '/', icon: Home, roles: ['admin', 'user', 'guest'] },
-  { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard, roles: ['admin', 'user'] },
-  { name: 'Admin', href: '/admin', icon: ShieldCheck, roles: ['admin'] },
-  { name: 'Profile', href: '/profile', icon: UserIcon, roles: ['admin', 'user'] },
-  { name: 'Settings', href: '/settings', icon: Settings, roles: ['admin', 'user'] },
-];
-
-export function Sidebar({ user }: { user: Pick<User, 'name' | 'role'> | null }) {
+export function Sidebar({ user }: { user: Pick<User, 'id' | 'name' | 'role'> | null }) {
   const pathname = usePathname();
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [isOpen, setIsOpen] = React.useState(false);
 
+  const navItems: ReadonlyArray<{
+    name: string;
+    href: string;
+    icon: React.ComponentType<{ className?: string }>;
+    roles: readonly UserRole[];
+  }> = [
+    { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard, roles: ['admin', 'user'] },
+    { name: 'Smart Search', href: '/smartsearch', icon: Search, roles: ['admin', 'user'] },
+    ...(user
+      ? [
+          {
+            name: 'Public Notebook',
+            href: `/user/${user.id}`,
+            icon: BookOpen,
+            roles: ['admin', 'user'] as readonly UserRole[],
+          },
+        ]
+      : []),
+    { name: 'Admin', href: '/admin', icon: ShieldCheck, roles: ['admin'] },
+    { name: 'Profile', href: '/profile', icon: UserIcon, roles: ['admin', 'user'] },
+    { name: 'Settings', href: '/settings', icon: Settings, roles: ['admin', 'user'] },
+  ];
+
   const userRole: UserRole = user?.role ?? 'guest';
-  const filteredItems = NAV_ITEMS.filter((item) => item.roles.includes(userRole));
+  const filteredItems = navItems.filter((item) => item.roles.includes(userRole));
   const initial = (user?.name?.trim()[0] ?? 'U').toUpperCase();
 
   const handleSignOut = () => {
     startTransition(async () => {
       await signOutAction();
-      router.push('/');
+      router.push('/login');
       router.refresh();
     });
   };
@@ -63,7 +74,7 @@ export function Sidebar({ user }: { user: Pick<User, 'name' | 'role'> | null }) 
           <Menu className="w-5 h-5" />
         </Button>
         <Link href="/" className="text-sm font-semibold tracking-tight text-foreground">
-          nextjs-template
+          shared-notes
         </Link>
         <span className="w-9" aria-hidden="true" />
       </header>
@@ -82,10 +93,10 @@ export function Sidebar({ user }: { user: Pick<User, 'name' | 'role'> | null }) 
                 onClick={() => setIsOpen(false)}
                 className="block text-sm font-semibold tracking-tight text-foreground"
               >
-                nextjs-template
+                shared-notes
               </Link>
               <span className="block text-xs text-muted-foreground mt-0.5">
-                App Router workspace
+                Knowledge garden
               </span>
             </div>
             <Button

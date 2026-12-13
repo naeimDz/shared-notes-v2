@@ -9,5 +9,9 @@ export default async function WorkspaceLayout({
 }) {
   const user = await requirePageUser('admin', 'user');
 
-  return <MainLayout user={{ name: user.name, role: user.role }}>{children}</MainLayout>;
+  return (
+    <MainLayout user={{ id: user.id, name: user.name, role: user.role }}>
+      {children}
+    </MainLayout>
+  );
 }

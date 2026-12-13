@@ -1,5 +1,5 @@
 import type { User, UserRole } from '@/core/types/auth';
-import { AuthError, type AuthAdapter } from '@/core/types/auth-adapter';
+import { AuthError, type AuthAdapter, type AuthResult } from '@/core/types/auth-adapter';
 
 async function deterministicUserId(email: string): Promise<string> {
   const bytes = new TextEncoder().encode(email.trim().toLowerCase());
@@ -13,13 +13,13 @@ async function deterministicUserId(email: string): Promise<string> {
 }
 
 /**
- * Server-side MockAuthAdapter for local development and evaluation.
- * Replace with a SupabaseAuthAdapter or AuthJsAdapter implementing AuthAdapter.
+ * Local development adapter: no network, no upstream credentials.
+ * Select a real provider with AUTH_PROVIDER (see core/lib/auth-provider.ts).
  */
 export class MockAuthAdapter implements AuthAdapter {
   readonly name = 'mock-auth-adapter';
 
-  async signIn(email: string, password: string): Promise<User> {
+  async signIn(email: string, password: string): Promise<AuthResult> {
     const normalizedEmail = email.trim().toLowerCase();
 
     if (!normalizedEmail.includes('@') || password.length < 6) {
@@ -33,20 +33,19 @@ export class MockAuthAdapter implements AuthAdapter {
 
     const localPart = normalizedEmail.split('@')[0] || 'member';
 
-    return {
+    const user: User = {
       id: await deterministicUserId(normalizedEmail),
       email: normalizedEmail,
       role,
       name: localPart.replace(/[._-]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()),
     };
+
+    return { user };
   }
 
-  async signUp(email: string, password: string, name?: string): Promise<User> {
-    const user = await this.signIn(email, password);
-    if (name && name.trim().length > 0) {
-      return { ...user, name: name.trim() };
-    }
-    return user;
+  async signUp(email: string, password: string, name?: string): Promise<AuthResult> {
+    const { user } = await this.signIn(email, password);
+    return { user: name && name.trim().length > 0 ? { ...user, name: name.trim() } : user };
   }
 
   async signOut(): Promise<void> {
@@ -58,4 +57,4 @@ export class MockAuthAdapter implements AuthAdapter {
   }
 }
 
-export const authAdapter: AuthAdapter = new MockAuthAdapter();
+export const mockAuthAdapter: AuthAdapter = new MockAuthAdapter();

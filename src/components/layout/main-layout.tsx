@@ -4,7 +4,7 @@ import { Sidebar } from './sidebar';
 
 export interface MainLayoutProps {
   children: React.ReactNode;
-  user: Pick<User, 'name' | 'role'> | null;
+  user: Pick<User, 'id' | 'name' | 'role'> | null;
 }
 
 export function MainLayout({ children, user }: MainLayoutProps) {

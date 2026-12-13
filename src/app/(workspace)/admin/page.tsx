@@ -28,8 +28,8 @@ export default async function AdminPage() {
       >
         <div className="p-5 space-y-1">
           <p className="text-xs font-mono text-muted-foreground">Identity adapter</p>
-          <p className="text-sm font-medium text-foreground">MockAuthAdapter</p>
-          <p className="text-xs text-muted-foreground">HMAC-SHA256 HttpOnly cookie</p>
+          <p className="text-sm font-medium text-foreground">FirebaseAuthAdapter</p>
+          <p className="text-xs text-muted-foreground">Identity Toolkit + HMAC HttpOnly</p>
         </div>
         <div className="p-5 space-y-1">
           <p className="text-xs font-mono text-muted-foreground">Audit sink</p>
