@@ -1,25 +1,38 @@
 import { Suspense } from 'react';
 import Link from 'next/link';
+import { LayoutGrid, List } from 'lucide-react';
 import { getUpstreamAccessToken, requirePageUser } from '@/core/lib/server-auth';
 import { formatDate } from '@/core/utils';
+import { CopyPublicLinkButton } from '@/features/notes/components/copy-link-button';
+import { EditableNoteCard } from '@/features/notes/components/editable-note-card';
 import { NoteComposer } from '@/features/notes/components/note-composer';
-import { NoteRowActions } from '@/features/notes/components/note-row-actions';
+import { NoteContent } from '@/features/notes/components/note-content';
 import { SearchQueryBar } from '@/features/notes/components/search-query-bar';
 import { getUserNotes } from '@/features/notes/repository';
 import { searchNotes } from '@/features/notes/smart-finder';
 import type { Note } from '@/features/notes/types';
 
+function buildDashboardHref(options: { q?: string; tag?: string; view?: 'grid' | 'list' }): string {
+  const params = new URLSearchParams();
+  if (options.q) params.set('q', options.q);
+  if (options.tag) params.set('tag', options.tag);
+  if (options.view === 'list') params.set('view', 'list');
+  const qs = params.toString();
+  return qs ? `/dashboard?${qs}` : '/dashboard';
+}
+
 export default async function DashboardPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; tag?: string }>;
+  searchParams: Promise<{ q?: string; tag?: string; view?: string }>;
 }) {
   const [user, params] = await Promise.all([requirePageUser('admin', 'user'), searchParams]);
   const query = params.q?.trim() ?? '';
   const selectedTag = params.tag?.trim() ?? '';
+  const view: 'grid' | 'list' = params.view === 'list' ? 'list' : 'grid';
 
   return (
-    <div className="max-w-5xl mx-auto px-6 py-10 md:px-10 space-y-8">
+    <div className="max-w-6xl mx-auto px-6 py-10 md:px-10 space-y-8">
       {/* Shell & composer stream immediately with 0ms Firestore wait for fast LCP */}
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div className="space-y-1">
@@ -28,18 +41,21 @@ export default async function DashboardPage({
             Server-streamed Firestore workspace for {user.email}.
           </p>
         </div>
-        <Link
-          href={`/user/${user.id}`}
-          className="text-xs font-mono text-primary underline underline-offset-4"
-        >
-          Public notebook (/user/{user.id.slice(0, 8)}…)
-        </Link>
+        <div className="flex items-center gap-3">
+          <CopyPublicLinkButton path={`/user/${user.id}`} />
+          <Link
+            href={`/user/${user.id}`}
+            className="text-xs font-mono text-primary underline underline-offset-4"
+          >
+            Open Notebook (/user/{user.id.slice(0, 8)}…)
+          </Link>
+        </div>
       </header>
 
       <NoteComposer />
 
-      <Suspense key={`${query}:${selectedTag}`} fallback={<NotesFeedSkeleton />}>
-        <NotesFeedSection userId={user.id} query={query} selectedTag={selectedTag} />
+      <Suspense key={`${query}:${selectedTag}:${view}`} fallback={<NotesFeedSkeleton />}>
+        <NotesFeedSection userId={user.id} query={query} selectedTag={selectedTag} view={view} />
       </Suspense>
     </div>
   );
@@ -56,7 +72,10 @@ function NotesFeedSkeleton() {
           </div>
         ))}
       </div>
-      <div className="h-36 w-full bg-muted/50 animate-pulse rounded-lg border border-border" />
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div className="h-44 bg-muted/50 animate-pulse rounded-lg border border-border" />
+        <div className="h-44 bg-muted/50 animate-pulse rounded-lg border border-border" />
+      </div>
     </div>
   );
 }
@@ -65,10 +84,12 @@ async function NotesFeedSection({
   userId,
   query,
   selectedTag,
+  view,
 }: {
   userId: string;
   query: string;
   selectedTag: string;
+  view: 'grid' | 'list';
 }) {
   const idToken = await getUpstreamAccessToken();
   let notes: Note[] = [];
@@ -118,44 +139,79 @@ async function NotesFeedSection({
       </section>
 
       <section className="space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex-1 max-w-md">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex-1 min-w-[240px] max-w-md">
             <SearchQueryBar initialQuery={query} />
           </div>
-          {allTags.length > 0 && (
-            <div className="flex flex-wrap items-center gap-1.5">
+
+          <div className="flex items-center gap-2">
+            {(query || selectedTag) && (
               <Link
-                href={query ? `/dashboard?q=${encodeURIComponent(query)}` : '/dashboard'}
-                className={`px-2.5 py-1 rounded text-xs font-mono border transition-colors ${
-                  !selectedTag
-                    ? 'border-primary bg-primary text-primary-foreground'
-                    : 'border-border text-muted-foreground hover:text-foreground'
+                href={buildDashboardHref({ view })}
+                className="text-xs font-mono text-primary underline underline-offset-4 mr-2"
+              >
+                Clear filters
+              </Link>
+            )}
+            <div className="inline-flex rounded-md border border-border bg-card p-0.5">
+              <Link
+                href={buildDashboardHref({ q: query, tag: selectedTag, view: 'grid' })}
+                aria-label="Grid view"
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-mono transition-colors ${
+                  view === 'grid'
+                    ? 'bg-primary text-primary-foreground'
+                    : 'text-muted-foreground hover:text-foreground'
                 }`}
               >
-                all
+                <LayoutGrid className="w-3.5 h-3.5" />
+                Grid
               </Link>
-              {allTags.slice(0, 8).map((tag) => {
-                const active = selectedTag === tag;
-                const href = `/dashboard?tag=${encodeURIComponent(tag)}${
-                  query ? `&q=${encodeURIComponent(query)}` : ''
-                }`;
-                return (
-                  <Link
-                    key={tag}
-                    href={href}
-                    className={`px-2.5 py-1 rounded text-xs font-mono border transition-colors ${
-                      active
-                        ? 'border-primary bg-primary text-primary-foreground'
-                        : 'border-border text-muted-foreground hover:text-foreground'
-                    }`}
-                  >
-                    #{tag}
-                  </Link>
-                );
-              })}
+              <Link
+                href={buildDashboardHref({ q: query, tag: selectedTag, view: 'list' })}
+                aria-label="List view"
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-mono transition-colors ${
+                  view === 'list'
+                    ? 'bg-primary text-primary-foreground'
+                    : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                <List className="w-3.5 h-3.5" />
+                List
+              </Link>
             </div>
-          )}
+          </div>
         </div>
+
+        {allTags.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Link
+              href={buildDashboardHref({ q: query, view })}
+              className={`px-2.5 py-1 rounded text-xs font-mono border transition-colors ${
+                !selectedTag
+                  ? 'border-primary bg-primary text-primary-foreground'
+                  : 'border-border text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              all ({notes.length})
+            </Link>
+            {allTags.map((tag) => {
+              const active = selectedTag === tag;
+              return (
+                <Link
+                  key={tag}
+                  href={buildDashboardHref({ q: query, tag, view })}
+                  className={`px-2.5 py-1 rounded text-xs font-mono border transition-colors ${
+                    active
+                      ? 'border-primary bg-primary text-primary-foreground'
+                      : 'border-border text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  #{tag}
+                </Link>
+              );
+            })}
+          </div>
+        )}
 
         {fetchError ? (
           <div
@@ -171,39 +227,41 @@ async function NotesFeedSection({
               : 'No notes matched your current filter.'}
           </div>
         ) : (
-          <div className="rounded-lg border border-border bg-card divide-y divide-border">
+          <div
+            className={
+              view === 'grid'
+                ? 'grid grid-cols-1 lg:grid-cols-2 gap-4'
+                : 'rounded-lg border border-border bg-card divide-y divide-border'
+            }
+          >
             {displayed.map((note) => (
-              <article key={note.id} className="p-5 space-y-2.5">
-                <div className="flex items-start justify-between gap-4">
-                  <div className="space-y-1 min-w-0">
-                    <h2 className="text-base font-medium text-foreground truncate">
-                      {note.title}
-                    </h2>
-                    <p className="text-xs font-mono text-muted-foreground tabular-nums">
-                      {formatDate(note.createdAt)}
-                      {note.linkedNotes.length > 0 && ` · ${note.linkedNotes.length} links`}
-                    </p>
-                  </div>
-                  <NoteRowActions noteId={note.id} isPublic={note.isPublic} />
-                </div>
+              <div
+                key={note.id}
+                className={view === 'grid' ? 'rounded-lg border border-border bg-card' : ''}
+              >
+                <EditableNoteCard note={note} formattedDate={formatDate(note.createdAt)}>
+                  <NoteContent
+                    content={note.content}
+                    linkHref={(target) => buildDashboardHref({ q: target, view })}
+                    maxLines={view === 'grid' ? 6 : 4}
+                    className="text-sm text-muted-foreground"
+                  />
 
-                <p className="text-sm text-muted-foreground whitespace-pre-wrap leading-relaxed line-clamp-3">
-                  {note.content}
-                </p>
-
-                {note.tags.length > 0 && (
-                  <div className="flex flex-wrap gap-1.5 pt-1">
-                    {note.tags.map((tag) => (
-                      <span
-                        key={tag}
-                        className="text-xs font-mono px-2 py-0.5 rounded bg-surface-subtle border border-border text-muted-foreground"
-                      >
-                        #{tag}
-                      </span>
-                    ))}
-                  </div>
-                )}
-              </article>
+                  {note.tags.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5 pt-2">
+                      {note.tags.map((tag) => (
+                        <Link
+                          key={tag}
+                          href={buildDashboardHref({ q: query, tag, view })}
+                          className="text-xs font-mono px-2 py-0.5 rounded bg-surface-subtle border border-border text-muted-foreground hover:text-foreground transition-colors"
+                        >
+                          #{tag}
+                        </Link>
+                      ))}
+                    </div>
+                  )}
+                </EditableNoteCard>
+              </div>
             ))}
           </div>
         )}

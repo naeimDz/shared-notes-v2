@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useId, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Search } from 'lucide-react';
 import { Input } from '@/components/ui/input';
@@ -15,6 +15,7 @@ export function SearchQueryBar({
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const inputId = useId();
   const [value, setValue] = useState(initialQuery);
 
   useEffect(() => {
@@ -23,6 +24,7 @@ export function SearchQueryBar({
       if (value.trim() === current) return;
 
       const params = new URLSearchParams(searchParams.toString());
+      params.delete('page');
       if (value.trim()) {
         params.set('q', value.trim());
       } else {
@@ -39,7 +41,10 @@ export function SearchQueryBar({
     <div className="relative">
       <Search className="w-4 h-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
       <Input
+        id={inputId}
+        name="q"
         type="search"
+        dir="auto"
         value={value}
         onChange={(e) => setValue(e.target.value)}
         placeholder={placeholder}

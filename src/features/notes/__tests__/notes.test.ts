@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { createNoteSchema, extractWikiLinks } from '@/features/notes/schema';
+import {
+  createNoteSchema,
+  extractWikiLinks,
+  splitWikiContent,
+  updateNoteSchema,
+} from '@/features/notes/schema';
 import { searchNotes } from '@/features/notes/smart-finder';
 import type { Note } from '@/features/notes/types';
 
@@ -49,5 +54,27 @@ describe('Notes Domain & SmartNoteFinder', () => {
     expect(results).toHaveLength(1);
     expect(results[0].note.id).toBe('1');
     expect(results[0].score).toBeGreaterThanOrEqual(70);
+  });
+
+  it('splits content cleanly into plain segments and wiki-link tokens', () => {
+    expect(splitWikiContent('Read [[RSC]] and [[Server Actions]] first.')).toEqual([
+      { type: 'text', value: 'Read ' },
+      { type: 'link', value: 'RSC' },
+      { type: 'text', value: ' and ' },
+      { type: 'link', value: 'Server Actions' },
+      { type: 'text', value: ' first.' },
+    ]);
+  });
+
+  it('validates updateNoteSchema with noteId and normalized tags', () => {
+    const parsed = updateNoteSchema.parse({
+      noteId: '  note-7  ',
+      title: 'Updated Title',
+      content: 'Body [[Link]]',
+      tags: 'alpha, beta, alpha',
+      isPublic: false,
+    });
+    expect(parsed.noteId).toBe('note-7');
+    expect(parsed.tags).toEqual(['alpha', 'beta']);
   });
 });

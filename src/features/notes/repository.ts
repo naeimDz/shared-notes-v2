@@ -143,6 +143,34 @@ export async function createNoteRecord(
   return mapNoteDocument(doc);
 }
 
+export async function updateNoteRecord(
+  noteId: string,
+  idToken: string,
+  input: {
+    title: string;
+    content: string;
+    tags: string[];
+    linkedNotes: string[];
+    isPublic: boolean;
+  },
+): Promise<Note> {
+  const doc = await getFirestoreClient().patchDocument(
+    'notes',
+    noteId,
+    {
+      title: { stringValue: input.title },
+      content: { stringValue: input.content },
+      isPublic: { booleanValue: input.isPublic },
+      tags: stringArrayField(input.tags),
+      linkedNotes: stringArrayField(input.linkedNotes),
+      updatedAt: timestampField(),
+    },
+    ['title', 'content', 'isPublic', 'tags', 'linkedNotes', 'updatedAt'],
+    idToken,
+  );
+  return mapNoteDocument(doc);
+}
+
 export async function setNoteVisibilityRecord(
   noteId: string,
   isPublic: boolean,

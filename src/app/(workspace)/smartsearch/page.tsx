@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { getUpstreamAccessToken, requirePageUser } from '@/core/lib/server-auth';
+import { NoteContent } from '@/features/notes/components/note-content';
 import { SearchQueryBar } from '@/features/notes/components/search-query-bar';
 import { getUserNotes } from '@/features/notes/repository';
 import { searchNotes } from '@/features/notes/smart-finder';
@@ -53,7 +54,9 @@ export default async function SmartSearchPage({
           {results.map(({ note, score, matchType }) => (
             <div key={note.id} className="p-5 space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-base font-medium text-foreground">{note.title}</h2>
+                <h2 dir="auto" className="text-base font-medium text-foreground">
+                  {note.title}
+                </h2>
                 <div className="flex items-center gap-2 text-xs font-mono">
                   <span className="px-2 py-0.5 rounded bg-surface-subtle border border-border text-muted-foreground">
                     {matchType}
@@ -61,7 +64,12 @@ export default async function SmartSearchPage({
                   <span className="text-primary tabular-nums">score: {score}</span>
                 </div>
               </div>
-              <p className="text-sm text-muted-foreground line-clamp-2">{note.content}</p>
+              <NoteContent
+                content={note.content}
+                linkHref={(target) => `/smartsearch?q=${encodeURIComponent(target)}`}
+                maxLines={3}
+                className="text-sm text-muted-foreground"
+              />
               <Link
                 href={`/dashboard?q=${encodeURIComponent(note.title)}`}
                 className="inline-block text-xs font-mono text-primary underline underline-offset-4"
